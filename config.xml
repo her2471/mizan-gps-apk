@@ -3,7 +3,9 @@
     <name>Mizan GPS Driver</name>
     <description>Aplikasi Live GPS Pengiriman Alat Laboratorium</description>
     <author email="admin@mizan-testing.kesug.com">Mizan Enviromental Laboratorium</author>
-    <content src="index.html" />
+    <content src="https://mizan-testing.kesug.com/URL_HALAMAN_DRIVER_KAMU" />
+    <allow-navigation href="https://mizan-testing.kesug.com/*" />
+    <allow-navigation href="http://mizan-testing.kesug.com/*" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />
     <access origin="*" />
