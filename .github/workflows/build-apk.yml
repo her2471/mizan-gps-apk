@@ -29,6 +29,7 @@ jobs:
       - name: Add Android platform & build APK
         run: |
           cordova platform add android
+          cordova prepare android
           cordova build android
 
       - name: Upload APK Artifact
