@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mizan GPS Driver</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 18px; background: #dcfce7; color: #0f172a; }
+    .card { max-width: 520px; margin: 0 auto; background: #ffffff; border: 2px solid #86efac; border-radius: 14px; padding: 20px; box-shadow: 0 8px 24px rgba(5, 150, 105, 0.1); }
+    h1 { margin: 0 0 6px 0; font-size: 20px; color: #064e3b; }
+    p.sub { margin: 0 0 16px 0; font-size: 12.5px; color: #475569; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #065f46; margin: 10px 0 4px 0; }
+    input { width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; }
+    .row { display: flex; gap: 10px; margin-top: 16px; }
+    button { flex: 1; padding: 12px; border: none; border-radius: 9px; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .btn-start { background: #059669; color: #ffffff; }
+    .btn-stop { background: #dc2626; color: #ffffff; }
+    .status-box { margin-top: 16px; padding: 12px; border-radius: 10px; background: #0f172a; color: #f8fafc; font-size: 12.5px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #334155; color: #e2e8f0; margin-bottom: 6px; }
+    .badge.live { background: #dc2626; color: #ffffff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Mizan GPS Driver</h1>
+    <p class="sub">Kirim titik GPS ke server tracking. Atur izin Lokasi ke <strong>Izinkan sepanjang waktu</strong> dan Baterai ke <strong>Tidak dibatasi</strong>.</p>
+
+    <label for="apiUrl">URL Endpoint API (api/live_location.php)</label>
+    <input type="text" id="apiUrl" value="https://mizan-testing.kesug.com/api/live_location.php" />
+
+    <label for="rentalId">ID Pesanan / Sewa (contoh: 1)</label>
+    <input type="number" id="rentalId" placeholder="Masukkan ID pesanan" value="1" />
+
+    <label for="driverName">Nama Driver</label>
+    <input type="text" id="driverName" placeholder="Nama driver" />
+
+    <label for="vehiclePlate">Plat Nomor Armada</label>
+    <input type="text" id="vehiclePlate" placeholder="Contoh: B 1234 XYZ" style="text-transform:uppercase;" />
+
+    <div class="row">
+      <button type="button" class="btn-start" id="btnStart" onclick="startTracking()">Mulai Share Live</button>
+      <button type="button" class="btn-stop" id="btnStop" onclick="stopTracking()">Hentikan</button>
+    </div>
+
+    <div class="status-box">
+      <span class="badge" id="liveBadge">STANDBY</span>
+      <div id="statusText">Menunggu dimulai...</div>
+      <div id="coordText">Koordinat: -</div>
+      <div id="timeText">Update terakhir: -</div>
+    </div>
+  </div>
+
+  <script>
+    let watchId = null;
+    let hbTimer = null;
+    let audioCtx = null;
+    let oscNode = null;
+    let lastPos = null;
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function getSqlNow() {
+      const d = new Date();
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+             pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+    function getClockNow() {
+      const d = new Date();
+      return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    function enableKeepAliveAudio() {
+      try {
+        if (audioCtx) {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          return;
+        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        oscNode = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.001;
+        oscNode.frequency.value = 20;
+        oscNode.connect(gain);
+        gain.connect(audioCtx.destination);
+        oscNode.start();
+      } catch (e) {}
+    }
+
+    function disableKeepAliveAudio() {
+      try {
+        if (oscNode) { oscNode.stop(); oscNode = null; }
+        if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      } catch (e) {}
+    }
+
+    function sendCoords(pos, useBeacon = false) {
+      const apiUrl = document.getElementById('apiUrl').value.trim();
+      const rentalId = parseInt(document.getElementById('rentalId').value, 10) || 0;
+      if (!apiUrl || rentalId <= 0 || !pos) return;
+
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const speed = pos.coords.speed || 0;
+      const accuracy = pos.coords.accuracy || 0;
+      const driverName = document.getElementById('driverName').value.trim();
+      const vehiclePlate = document.getElementById('vehiclePlate').value.trim().toUpperCase();
+      const devTime = getSqlNow();
+
+      const params = new URLSearchParams({
+        mode: 'update_gps',
+        rental_id: String(rentalId),
+        lat: String(lat),
+        lng: String(lng),
+        speed: String(speed),
+        accuracy: String(accuracy),
+        driver_name: driverName,
+        vehicle_plate: vehiclePlate,
+        device_time: devTime
+      });
+
+      if (useBeacon && navigator.sendBeacon) {
+        navigator.sendBeacon(apiUrl, params);
+        return;
+      }
+
+      fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+        keepalive: true
+      })
+      .then(r => r.json())
+      .then(res => {
+        if (res.ok) {
+          document.getElementById('statusText').textContent = 'Mengirim GPS aktif ke server...';
+          document.getElementById('coordText').textContent = 'Koordinat: ' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ' (Akurasi ±' + Math.round(accuracy) + 'm)';
+          document.getElementById('timeText').textContent = 'Update terakhir: ' + getClockNow();
+        } else {
+          document.getElementById('statusText').textContent = 'Respon server: ' + (res.message || 'Gagal');
+        }
+      })
+      .catch(() => {
+        document.getElementById('statusText').textContent = 'Gagal menghubungi server (cek koneksi / proteksi hosting).';
+      });
+    }
+
+    function startTracking() {
+      if (!navigator.geolocation) {
+        alert('Perangkat tidak mendukung GPS.');
+        return;
+      }
+      const rentalId = parseInt(document.getElementById('rentalId').value, 10) || 0;
+      if (rentalId <= 0) {
+        alert('Isi ID Pesanan terlebih dahulu.');
+        return;
+      }
+
+      stopTracking(false);
+      enableKeepAliveAudio();
+
+      document.getElementById('liveBadge').textContent = 'LIVE AKTIF';
+      document.getElementById('liveBadge').className = 'badge live';
+      document.getElementById('statusText').textContent = 'Meminta sinyal GPS...';
+
+      const geoOpts = { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 };
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { lastPos = pos; sendCoords(pos); },
+        (err) => { document.getElementById('statusText').textContent = 'Error GPS: ' + err.message; },
+        geoOpts
+      );
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => { lastPos = pos; sendCoords(pos); },
+        (err) => { document.getElementById('statusText').textContent = 'Gangguan GPS: ' + err.message; },
+        geoOpts
+      );
+
+      hbTimer = setInterval(() => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { lastPos = pos; sendCoords(pos); },
+          () => { if (lastPos) sendCoords(lastPos); },
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 5000 }
+        );
+      }, 4000);
+    }
+
+    function stopTracking(notifyServer = true) {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (hbTimer !== null) {
+        clearInterval(hbTimer);
+        hbTimer = null;
+      }
+      disableKeepAliveAudio();
+
+      if (notifyServer) {
+        const apiUrl = document.getElementById('apiUrl').value.trim();
+        const rentalId = parseInt(document.getElementById('rentalId').value, 10) || 0;
+        if (apiUrl && rentalId > 0) {
+          const fd = new URLSearchParams({
+            mode: 'stop_live',
+            rental_id: String(rentalId),
+            device_time: getSqlNow()
+          });
+          fetch(apiUrl, { method: 'POST', body: fd }).catch(() => {});
+        }
+      }
+
+      document.getElementById('liveBadge').textContent = 'STANDBY';
+      document.getElementById('liveBadge').className = 'badge';
+      document.getElementById('statusText').textContent = 'Pengiriman GPS dihentikan.';
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (watchId !== null && lastPos) {
+        enableKeepAliveAudio();
+        sendCoords(lastPos, document.visibilityState === 'hidden');
+      }
+    });
+  </script>
+</body>
+</html>
