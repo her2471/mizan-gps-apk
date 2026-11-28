@@ -8,6 +8,8 @@
     <allow-intent href="https://*/*" />
     <access origin="*" />
 
+    <plugin name="cordova-plugin-geolocation" spec="^5.0.0" />
+
     <platform name="android">
         <allow-intent href="market:*" />
         <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest">
@@ -17,6 +19,5 @@
             <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
             <uses-permission android:name="android.permission.WAKE_LOCK" />
         </edit-config>
-        <preference name="AndroidPersistentFileLocation" value="Compatibility" />
     </platform>
 </widget>
