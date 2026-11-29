@@ -2,10 +2,9 @@
 <widget id="com.mizan.gpsdriver" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android">
     <name>Mizan GPS Driver</name>
     <description>Aplikasi Live GPS Pengiriman Alat Laboratorium</description>
-    <author email="admin@mizan-testing.kesug.com">Mizan Enviromental Laboratorium</author>
-    <content src="https://mizan-testing.kesug.com/route.php?p=c1e37852507e44185167d8aa8eed24e8&amp;sig=ae160d355dce3fd13eafdd32a2dd&amp;ref=mzn_9d8a69e0379d" />
-    <allow-navigation href="https://mizan-testing.kesug.com/*" />
-    <allow-navigation href="http://mizan-testing.kesug.com/*" />
+    <author email="admin@domain-berbayarmu.com">Mizan Enviromental Laboratorium</author>
+    <content src="index.html" />
+    <allow-navigation href="*" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />
     <access origin="*" />
@@ -21,8 +20,6 @@
             <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
             <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
             <uses-permission android:name="android.permission.WAKE_LOCK" />
-            <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
         </edit-config>
     </platform>
 </widget>
