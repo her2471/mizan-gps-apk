@@ -11,6 +11,7 @@
     <access origin="*" />
 
     <plugin name="cordova-plugin-geolocation" spec="^5.0.0" />
+    <plugin name="cordova-plugin-foreground-service" spec="^0.0.4" />
 
     <platform name="android">
         <allow-intent href="market:*" />
@@ -20,6 +21,8 @@
             <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
             <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
             <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
         </edit-config>
     </platform>
 </widget>
