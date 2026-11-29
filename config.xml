@@ -10,8 +10,7 @@
     <allow-intent href="https://*/*" />
     <access origin="*" />
 
-    <plugin name="cordova-plugin-geolocation" spec="^5.0.0" />
-    <plugin name="cordova-plugin-foreground-service" spec="^0.0.4" />
+    <plugin name="cordova-plugin-geolocation" />
 
     <platform name="android">
         <icon src="www/logo.png" />
