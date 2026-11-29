@@ -15,11 +15,12 @@
     .header img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
     .header h1 { font-size: 18px; margin: 0; }
     .header p { font-size: 12px; color: #6b7280; margin: 2px 0 0; }
-    label { display: block; font-size: 13px; font-weight: bold; margin: 12px 0 6px; }
+    label { display: block; font-size: 13px; font-weight: bold; margin: 10px 0 5px; }
     input {
       width: 100%; padding: 10px 12px; border: 1px solid #d1d5db;
       border-radius: 8px; font-size: 14px;
     }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .row { display: flex; gap: 10px; margin-top: 16px; }
     button {
       flex: 1; padding: 12px; border: 0; border-radius: 8px;
@@ -31,7 +32,7 @@
     #btnStop:disabled { background: #fca5a5; cursor: not-allowed; }
     .status-box {
       margin-top: 16px; padding: 12px; border-radius: 8px;
-      background: #f9fafb; border: 1px solid #e5e7eb; font-size: 13px; line-height: 1.5;
+      background: #f9fafb; border: 1px solid #e5e7eb; font-size: 13px; line-height: 1.55;
     }
     .badge-on { color: #15803d; font-weight: bold; }
     .badge-off { color: #b91c1c; font-weight: bold; }
@@ -48,13 +49,32 @@
     </div>
 
     <label for="apiUrl">URL Endpoint API (`live_location.php`)</label>
-    <input type="url" id="apiUrl" placeholder="https://domain-berbayarmu.com/api/live_location.php" />
+    <input type="url" id="apiUrl" placeholder="https://domain-kamu.com/api/live_location.php" />
 
-    <label for="rentalId">ID Pesanan / Rental</label>
-    <input type="text" id="rentalId" placeholder="Contoh: RNT-2026-001" />
+    <div class="grid-2">
+      <div>
+        <label for="rentalId">ID Sewa / Pesanan</label>
+        <input type="number" id="rentalId" min="1" placeholder="Contoh: 12" />
+      </div>
+      <div>
+        <label for="intervalSec">Interval (detik)</label>
+        <input type="number" id="intervalSec" value="10" min="5" max="120" />
+      </div>
+    </div>
 
-    <label for="intervalSec">Interval Kirim (detik)</label>
-    <input type="number" id="intervalSec" value="10" min="5" max="120" />
+    <div class="grid-2">
+      <div>
+        <label for="driverName">Nama Driver (Opsional)</label>
+        <input type="text" id="driverName" placeholder="Nama driver" />
+      </div>
+      <div>
+        <label for="vehiclePlate">Plat Nomor (Opsional)</label>
+        <input type="text" id="vehiclePlate" placeholder="Contoh: B 1234 XYZ" />
+      </div>
+    </div>
+
+    <label for="trackingNote">Catatan Tracking (Opsional)</label>
+    <input type="text" id="trackingNote" placeholder="Contoh: Menuju lokasi proyek" />
 
     <div class="row">
       <button id="btnStart" type="button">Mulai Share Live</button>
@@ -73,6 +93,9 @@
     const apiUrlEl = document.getElementById("apiUrl");
     const rentalIdEl = document.getElementById("rentalId");
     const intervalSecEl = document.getElementById("intervalSec");
+    const driverNameEl = document.getElementById("driverName");
+    const vehiclePlateEl = document.getElementById("vehiclePlate");
+    const trackingNoteEl = document.getElementById("trackingNote");
     const btnStart = document.getElementById("btnStart");
     const btnStop = document.getElementById("btnStop");
     const statusBox = document.getElementById("statusBox");
@@ -80,10 +103,20 @@
     let timerId = null;
     let isTracking = false;
 
-    // Muat pengaturan tersimpan
     apiUrlEl.value = localStorage.getItem("mizan_api_url") || "";
     rentalIdEl.value = localStorage.getItem("mizan_rental_id") || "";
     intervalSecEl.value = localStorage.getItem("mizan_interval_sec") || "10";
+    driverNameEl.value = localStorage.getItem("mizan_driver_name") || "";
+    vehiclePlateEl.value = localStorage.getItem("mizan_vehicle_plate") || "";
+    trackingNoteEl.value = localStorage.getItem("mizan_tracking_note") || "";
+
+    function formatLocalDateTime(dateObj = new Date()) {
+      const pad = (n) => String(n).padStart(2, "0");
+      return (
+        `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ` +
+        `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`
+      );
+    }
 
     function renderStatus(active, coordsText, lastUpdateText, noteText) {
       statusBox.innerHTML =
@@ -91,6 +124,15 @@
         `Koordinat: ${coordsText}<br />` +
         `Update terakhir: ${lastUpdateText}<br />` +
         `Keterangan: ${noteText}`;
+    }
+
+    function setInputsDisabled(disabled) {
+      apiUrlEl.disabled = disabled;
+      rentalIdEl.disabled = disabled;
+      intervalSecEl.disabled = disabled;
+      driverNameEl.disabled = disabled;
+      vehiclePlateEl.disabled = disabled;
+      trackingNoteEl.disabled = disabled;
     }
 
     function getCurrentCoords() {
@@ -110,21 +152,27 @@
     async function sendLocationOnce() {
       const apiUrl = apiUrlEl.value.trim();
       const rentalId = rentalIdEl.value.trim();
-      const nowStr = new Date().toLocaleTimeString("id-ID");
+      const nowObj = new Date();
+      const nowStr = nowObj.toLocaleTimeString("id-ID");
 
       try {
         const coords = await getCurrentCoords();
-        const lat = coords.latitude.toFixed(6);
-        const lng = coords.longitude.toFixed(6);
-        const accuracy = coords.accuracy ? Math.round(coords.accuracy) : 0;
+        const lat = coords.latitude.toFixed(7);
+        const lng = coords.longitude.toFixed(7);
+        const speed = typeof coords.speed === "number" && !Number.isNaN(coords.speed) ? coords.speed.toFixed(2) : "0";
+        const accuracy = typeof coords.accuracy === "number" && !Number.isNaN(coords.accuracy) ? Math.round(coords.accuracy) : 0;
 
         const formBody = new URLSearchParams({
           mode: "update_gps",
           rental_id: rentalId,
           lat: lat,
           lng: lng,
+          speed: String(speed),
           accuracy: String(accuracy),
-          timestamp: new Date().toISOString()
+          driver_name: driverNameEl.value.trim(),
+          vehicle_plate: vehiclePlateEl.value.trim().toUpperCase(),
+          tracking_note: trackingNoteEl.value.trim(),
+          device_time: formatLocalDateTime(nowObj)
         });
 
         const response = await fetch(apiUrl, {
@@ -148,8 +196,8 @@
         renderStatus(
           true,
           `${lat}, ${lng} (±${accuracy}m)`,
-          nowStr,
-          data.message || "Terkirim ke server."
+          data.updated_at || nowStr,
+          "Lokasi tersimpan di server."
         );
       } catch (err) {
         if (isTracking) {
@@ -163,26 +211,47 @@
       }
     }
 
-    function startTracking() {
+    async function sendStopLive() {
       const apiUrl = apiUrlEl.value.trim();
       const rentalId = rentalIdEl.value.trim();
+      if (!apiUrl || !rentalId) return;
+
+      try {
+        const formBody = new URLSearchParams({
+          mode: "stop_live",
+          rental_id: rentalId,
+          device_time: formatLocalDateTime(new Date())
+        });
+
+        await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: formBody.toString()
+        });
+      } catch (_) {}
+    }
+
+    function startTracking() {
+      const apiUrl = apiUrlEl.value.trim();
+      const rentalId = parseInt(rentalIdEl.value.trim(), 10);
       const sec = Math.max(5, parseInt(intervalSecEl.value, 10) || 10);
 
-      if (!apiUrl || !rentalId) {
-        alert("Isi URL Endpoint API dan ID Pesanan terlebih dahulu.");
+      if (!apiUrl || !rentalId || rentalId <= 0) {
+        alert("Isi URL Endpoint API dan ID Sewa (angka) terlebih dahulu.");
         return;
       }
 
       localStorage.setItem("mizan_api_url", apiUrl);
-      localStorage.setItem("mizan_rental_id", rentalId);
+      localStorage.setItem("mizan_rental_id", String(rentalId));
       localStorage.setItem("mizan_interval_sec", String(sec));
+      localStorage.setItem("mizan_driver_name", driverNameEl.value.trim());
+      localStorage.setItem("mizan_vehicle_plate", vehiclePlateEl.value.trim().toUpperCase());
+      localStorage.setItem("mizan_tracking_note", trackingNoteEl.value.trim());
 
       isTracking = true;
       btnStart.disabled = true;
       btnStop.disabled = false;
-      apiUrlEl.disabled = true;
-      rentalIdEl.disabled = true;
-      intervalSecEl.disabled = true;
+      setInputsDisabled(true);
 
       renderStatus(true, "Mengambil GPS...", "-", "Memulai pengiriman lokasi...");
       sendLocationOnce();
@@ -191,18 +260,17 @@
       timerId = setInterval(sendLocationOnce, sec * 1000);
     }
 
-    function stopTracking() {
+    async function stopTracking() {
       isTracking = false;
       clearInterval(timerId);
       timerId = null;
 
       btnStart.disabled = false;
       btnStop.disabled = true;
-      apiUrlEl.disabled = false;
-      rentalIdEl.disabled = false;
-      intervalSecEl.disabled = false;
+      setInputsDisabled(false);
 
-      renderStatus(false, "-", new Date().toLocaleTimeString("id-ID"), "Pengiriman dihentikan.");
+      await sendStopLive();
+      renderStatus(false, "-", new Date().toLocaleTimeString("id-ID"), "Share live dihentikan.");
     }
 
     btnStart.addEventListener("click", startTracking);
